@@ -1,108 +1,105 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { Check } from "lucide-react";
-import type { GroupId, Team } from "@/types/tournament";
-import { CONFEDERATION_COLORS, getTeam } from "@/data/teams";
+import type { GroupId, GroupPick, Team } from "@/types/tournament";
+import { getTeam } from "@/data/teams";
 import { GROUPS_BY_ID } from "@/data/groups";
 import { cn } from "@/lib/cn";
-import { TeamCard, type TeamCardStatus } from "./TeamCard";
 
+/**
+ * One group as printed on the chart: the letter, four teams in draw order, and
+ * a box per team where the finishing position gets written in. Without
+ * `onCycle` it is a read-only miniature, used on the front page.
+ */
 export function GroupTable({
   groupId,
-  first,
-  second,
-  third,
+  pick,
   onCycle,
-  index = 0,
 }: {
   groupId: GroupId;
-  first: string;
-  second: string;
-  third: string;
-  onCycle: (groupId: GroupId, teamId: string) => void;
-  index?: number;
+  pick?: GroupPick;
+  onCycle?: (groupId: GroupId, teamId: string) => void;
 }) {
-  const teamIds = GROUPS_BY_ID[groupId].teamIds;
-  const teams = teamIds.map((id) => getTeam(id)!).filter(Boolean) as Team[];
+  const teams = GROUPS_BY_ID[groupId].teamIds
+    .map((id) => getTeam(id))
+    .filter((t): t is Team => Boolean(t));
+  const ranked = [pick?.first, pick?.second, pick?.third];
+  const complete = ranked.every(Boolean);
 
-  const remaining = teams
-    .filter((t) => t.id !== first && t.id !== second && t.id !== third)
-    .sort((a, b) => a.seeding - b.seeding);
+  const positionOf = (teamId: string) => {
+    const i = ranked.indexOf(teamId);
+    if (i >= 0) return i + 1;
+    return complete ? 4 : null;
+  };
 
-  const complete = Boolean(first && second && third);
-  const accent = CONFEDERATION_COLORS[teams[0]?.confederation] ?? "var(--border)";
-
-  type Row = { team: Team; status: TeamCardStatus; rank: 1 | 2 | 3 | 4 | undefined };
-
-  // Once complete, show the standing in rank order (1st, 2nd, 3rd, then 4th).
-  // While incomplete, keep teams in seeded order, badging whatever is ranked.
-  const rows: Row[] = complete
-    ? [
-        { team: getTeam(first)!, status: "first", rank: 1 },
-        { team: getTeam(second)!, status: "second", rank: 2 },
-        { team: getTeam(third)!, status: "third", rank: 3 },
-        ...remaining.map((t): Row => ({ team: t, status: "fourth", rank: 4 })),
-      ]
-    : teams.map((t): Row => {
-        if (t.id === first) return { team: t, status: "first", rank: 1 };
-        if (t.id === second) return { team: t, status: "second", rank: 2 };
-        if (t.id === third) return { team: t, status: "third", rank: 3 };
-        return { team: t, status: "default", rank: undefined };
-      });
+  const mini = !onCycle;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: index * 0.04, ease: "easeOut" }}
-      className="relative overflow-hidden rounded-xl border border-border bg-surface/70 p-3"
-      style={{ boxShadow: `inset 4px 0 0 0 ${accent}` }}
+    <section
+      className="sheet flex"
       aria-label={`Group ${groupId}`}
     >
-      <div className="mb-2.5 flex items-center justify-between pl-1.5">
-        <h3 className="font-display text-2xl font-black uppercase tracking-tight">
-          Group {groupId}
-        </h3>
-        {complete ? (
-          <span className="flex items-center gap-1 rounded-md bg-accent-green/15 px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-accent-green">
-            <Check className="h-3 w-3" strokeWidth={3} /> Set
-          </span>
-        ) : (
-          <span className="rounded-md bg-elevated px-2 py-0.5 font-mono text-[10px] uppercase tracking-widest text-text-muted">
-            Pick 1 · 2 · 3
-          </span>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        {rows.map((row) => (
-          <motion.div key={row.team.id} layout transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}>
-            <TeamCard
-              team={row.team}
-              status={row.status}
-              rank={row.rank}
-              size="sm"
-              onClick={() => onCycle(groupId, row.team.id)}
-            />
-          </motion.div>
-        ))}
-      </div>
-
-      <p
+      <h2
         className={cn(
-          "mt-2 pl-1.5 font-mono text-[10px] uppercase tracking-widest",
-          complete ? "text-text-muted" : "text-text-secondary",
+          "headline flex shrink-0 items-center justify-center bg-ink text-paper",
+          mini ? "w-8 text-3xl sm:w-10 sm:text-4xl" : "w-14 text-6xl",
         )}
       >
-        {complete
-          ? "Tap a team to re-rank"
-          : !first
-            ? "Tap the winner, runner-up, then third"
-            : !second
-              ? "Now tap the runner-up"
-              : "Now tap the third place"}
-      </p>
-    </motion.section>
+        <span className="sr-only">Group </span>
+        {groupId}
+      </h2>
+      <ul className="min-w-0 flex-1 divide-y divide-rule">
+        {teams.map((team) => {
+          const position = positionOf(team.id);
+          const out = position === 4;
+          const row = (
+            <>
+              <span className={mini ? "text-base" : "text-xl"} aria-hidden>
+                {team.flag}
+              </span>
+              <span
+                className={cn(
+                  "min-w-0 flex-1 truncate text-left",
+                  mini
+                    ? "text-[13px] [font-stretch:80%] sm:[font-stretch:100%]"
+                    : "text-[15px] font-medium",
+                  out && "text-ink-soft",
+                )}
+              >
+                {team.name}
+              </span>
+              <span
+                className={cn(
+                  "flex shrink-0 items-center justify-center self-stretch border-l border-rule font-pen leading-none text-pen",
+                  mini ? "w-6 text-lg" : "w-11 text-3xl",
+                  position && position <= 2 && "bg-marker-light",
+                )}
+              >
+                {position && (
+                  <span key={position} className="animate-write">
+                    {position}
+                  </span>
+                )}
+              </span>
+            </>
+          );
+          return (
+            <li key={team.id}>
+              {onCycle ? (
+                <button
+                  type="button"
+                  onClick={() => onCycle(groupId, team.id)}
+                  aria-label={`${team.name}, ${position ? `position ${position}` : "no position yet"}`}
+                  className="flex h-11 w-full items-center gap-3 pl-3 hover:bg-paper-shade"
+                >
+                  {row}
+                </button>
+              ) : (
+                <div className="flex h-7 items-center gap-2 pl-2 lg:h-8">{row}</div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

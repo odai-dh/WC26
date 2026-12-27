@@ -61,8 +61,8 @@ export const BRACKET_BY_ID: Record<string, BracketMatch> = Object.fromEntries(
 export const ROUNDS: { round: KnockoutRound; label: string; short: string }[] = [
   { round: "R32", label: "Round of 32", short: "R32" },
   { round: "R16", label: "Round of 16", short: "R16" },
-  { round: "QF", label: "Quarter-Finals", short: "QF" },
-  { round: "SF", label: "Semi-Finals", short: "SF" },
+  { round: "QF", label: "Quarter-finals", short: "QF" },
+  { round: "SF", label: "Semi-finals", short: "SF" },
   { round: "FINAL", label: "Final", short: "FINAL" },
 ];
 

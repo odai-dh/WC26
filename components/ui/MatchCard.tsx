@@ -1,97 +1,126 @@
 "use client";
 
-import { motion } from "framer-motion";
-import type { Team } from "@/types/tournament";
+import type { BracketMatch, SlotRef } from "@/types/tournament";
+import { getTeam } from "@/data/teams";
 import { cn } from "@/lib/cn";
-import { TeamCard } from "./TeamCard";
+import type { ResolvedMatch } from "@/lib/bracketEngine";
+import { slotLabel } from "@/lib/slotLabel";
 
+/** Room for the match number above the box, in the compact (desktop) size. */
+export const COMPACT_LABEL_H = 16;
+export const COMPACT_ROW_H = 30;
+
+/**
+ * A knockout match. Empty slots show the printed route ("Winner E"); once a
+ * team gets there its name is written in pen. The pick is highlighted, the
+ * other team crossed out.
+ */
 export function MatchCard({
-  matchLabel,
-  home,
-  away,
-  winnerId,
+  match,
+  resolved,
   onPick,
-  className,
   compact,
   highlightTeamId,
-  highlightColor,
   onHoverTeam,
 }: {
-  matchLabel?: string;
-  home: Team | null | undefined;
-  away: Team | null | undefined;
-  winnerId: string | null;
+  match: BracketMatch;
+  resolved: ResolvedMatch;
   onPick: (teamId: string) => void;
-  className?: string;
   compact?: boolean;
   highlightTeamId?: string | null;
-  highlightColor?: string;
   onHoverTeam?: (teamId: string | null) => void;
 }) {
-  const decided = Boolean(winnerId);
+  const { homeTeamId, awayTeamId, winnerId } = resolved;
+  const ready = Boolean(homeTeamId && awayTeamId);
   const onPath = Boolean(
     highlightTeamId &&
-      (home?.id === highlightTeamId || away?.id === highlightTeamId),
+      (homeTeamId === highlightTeamId || awayTeamId === highlightTeamId),
   );
+  const number = match.id.replace("M", "");
 
-  const statusFor = (team: Team | null | undefined) => {
-    if (!team) return "default" as const;
-    if (!decided) return "default" as const;
-    return winnerId === team.id ? ("winner" as const) : ("eliminated" as const);
+  const slot = (teamId: string | null, ref: SlotRef) => {
+    const team = getTeam(teamId);
+    const height = compact ? "h-[30px] gap-1.5 px-1.5" : "h-[52px] gap-3 px-3";
+
+    if (!team) {
+      return (
+        <div
+          className={cn(
+            "flex items-center text-ink-soft",
+            compact ? "text-xs" : "text-[15px]",
+            height,
+          )}
+        >
+          {slotLabel(ref)}
+        </div>
+      );
+    }
+
+    const won = winnerId === team.id;
+    const lost = Boolean(winnerId) && !won;
+    // The few names too long for a desktop slot are written as USA, KOR, BIH.
+    const name = compact && team.name.length > 12 ? team.shortName : team.name;
+
+    return (
+      <button
+        type="button"
+        onClick={() => onPick(team.id)}
+        disabled={!ready}
+        aria-pressed={won}
+        aria-label={team.name}
+        title={name === team.name ? undefined : team.name}
+        onMouseEnter={() => onHoverTeam?.(team.id)}
+        onMouseLeave={() => onHoverTeam?.(null)}
+        onFocus={() => onHoverTeam?.(team.id)}
+        onBlur={() => onHoverTeam?.(null)}
+        className={cn(
+          "flex w-full items-center text-left",
+          height,
+          won ? "bg-marker-light" : ready && "hover:bg-paper-shade",
+        )}
+      >
+        <span
+          className={cn(compact ? "text-sm" : "text-2xl", lost && "opacity-50")}
+          aria-hidden
+        >
+          {team.flag}
+        </span>
+        <span
+          key={team.id}
+          className={cn(
+            "animate-write truncate pr-1 font-pen leading-none text-pen",
+            compact
+              ? "text-[19px] [word-spacing:-0.2em]"
+              : "text-[27px]",
+            lost && "line-through decoration-[1.5px] opacity-80",
+          )}
+        >
+          {name}
+        </span>
+      </button>
+    );
   };
 
   return (
-    <div
-      className={cn(
-        "relative rounded-xl border border-border bg-surface/60 p-1.5 transition-colors",
-        decided && "border-accent-green/30",
-        onPath && "border-accent-gold/50 bg-accent-gold/[0.04]",
-        className,
-      )}
-    >
-      {matchLabel && (
-        <span className="absolute -top-2 left-3 z-10 rounded bg-elevated px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-widest text-text-muted">
-          {matchLabel}
-        </span>
-      )}
-      <div className="flex flex-col gap-1">
-        <TeamCard
-          team={home}
-          status={statusFor(home)}
-          size={compact ? "sm" : "md"}
-          onClick={home ? () => onPick(home.id) : undefined}
-          disabled={!home || !away}
-          highlight={Boolean(home && home.id === highlightTeamId)}
-          highlightColor={highlightColor}
-          onHoverStart={home ? () => onHoverTeam?.(home.id) : undefined}
-          onHoverEnd={onHoverTeam ? () => onHoverTeam(null) : undefined}
-        />
-        <div className="flex items-center gap-2 px-2 py-0.5" aria-hidden>
-          <span className="h-px flex-1 bg-border" />
-          <span className="font-display text-xs font-bold uppercase tracking-[0.2em] text-text-muted">
-            vs
-          </span>
-          <span className="h-px flex-1 bg-border" />
-        </div>
-        <TeamCard
-          team={away}
-          status={statusFor(away)}
-          size={compact ? "sm" : "md"}
-          onClick={away ? () => onPick(away.id) : undefined}
-          disabled={!home || !away}
-          highlight={Boolean(away && away.id === highlightTeamId)}
-          highlightColor={highlightColor}
-          onHoverStart={away ? () => onHoverTeam?.(away.id) : undefined}
-          onHoverEnd={onHoverTeam ? () => onHoverTeam(null) : undefined}
-        />
+    <div>
+      <p
+        className={cn(
+          "tabular-nums",
+          compact ? "h-4 text-[11px] leading-4" : "mb-1 text-sm",
+        )}
+      >
+        {compact ? <span className="sr-only">Match </span> : "Match "}
+        {number}
+      </p>
+      <div
+        className={cn(
+          "sheet divide-y divide-rule",
+          onPath && "ring-[3px] ring-marker",
+        )}
+      >
+        {slot(homeTeamId, match.home)}
+        {slot(awayTeamId, match.away)}
       </div>
-      {decided && (
-        <motion.span
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          className="absolute inset-x-0 bottom-0 h-0.5 origin-left rounded-full bg-accent-green/60"
-        />
-      )}
     </div>
   );
 }

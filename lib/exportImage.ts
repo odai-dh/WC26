@@ -4,16 +4,13 @@ import { buildResolver } from "@/lib/bracketEngine";
 import type { TournamentState } from "@/types/tournament";
 
 const COLORS = {
-  base: "#0a0a0f",
-  surface: "#111118",
-  border: "#2a2a3a",
-  gold: "#f4a261",
-  green: "#2d6a4f",
-  red: "#e63946",
-  blue: "#457b9d",
-  text: "#f8f9fa",
-  sub: "#9099a8",
-  muted: "#4a5568",
+  pitch: "#0b6844",
+  paper: "#fdfdfb",
+  ink: "#151a17",
+  soft: "#58625c",
+  rule: "#c2cbc5",
+  pen: "#1c3a9f",
+  marker: "#ffd630",
 };
 
 const SIZE = 1080;
@@ -24,18 +21,6 @@ function fontFamily(varName: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
   const v = getComputedStyle(document.body).getPropertyValue(varName).trim();
   return v ? `${v}, ${fallback}` : fallback;
-}
-
-function roundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number,
-) {
-  ctx.beginPath();
-  ctx.roundRect(x, y, w, h, r);
 }
 
 /** Shrink the font size until `text` fits within `maxWidth`. */
@@ -73,18 +58,21 @@ export async function downloadPredictionImage(
     }
   }
 
-  const display = fontFamily("--font-display", "Arial, sans-serif");
-  const mono = fontFamily("--font-mono", "monospace");
+  const print = fontFamily("--font-print", "Arial, sans-serif");
+  const pen = fontFamily("--font-pen", "cursive");
 
-  // Path to glory — short codes of every team the champion beat, in order.
+  // Every team the champion beat, in round order.
   const { resolveMatch } = buildResolver(state);
-  const beaten: string[] = [];
+  const beaten: { round: string; flag: string; name: string }[] = [];
   for (const m of BRACKET) {
     const r = resolveMatch(m.id);
     if (r.winnerId === champ.id && r.homeTeamId && r.awayTeamId) {
       const loser = r.homeTeamId === champ.id ? r.awayTeamId : r.homeTeamId;
       const t = getTeam(loser);
-      if (t) beaten.push(t.shortName);
+      if (t) {
+        const round = ROUNDS.find((x) => x.round === m.round)?.label ?? m.round;
+        beaten.push({ round, flag: t.flag, name: t.name });
+      }
     }
   }
 
@@ -94,107 +82,72 @@ export async function downloadPredictionImage(
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
 
-  const cx = SIZE / 2;
-
-  // ---- Background ----
-  ctx.fillStyle = COLORS.base;
+  const M = 64;
+  const right = SIZE - M;
+  ctx.fillStyle = COLORS.pitch;
   ctx.fillRect(0, 0, SIZE, SIZE);
-
-  // Diagonal brand glow.
-  const g = ctx.createLinearGradient(0, 0, SIZE, SIZE);
-  g.addColorStop(0, "rgba(230,57,70,0.18)");
-  g.addColorStop(0.5, "rgba(29,53,87,0.10)");
-  g.addColorStop(1, "rgba(45,106,79,0.18)");
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, SIZE, SIZE);
-
-  // Radial gold halo behind the champion.
-  const halo = ctx.createRadialGradient(cx, 430, 40, cx, 430, 420);
-  halo.addColorStop(0, "rgba(244,162,97,0.22)");
-  halo.addColorStop(1, "rgba(244,162,97,0)");
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, SIZE, SIZE);
-
-  // ---- Outer frame ----
-  const M = 56;
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = "rgba(244,162,97,0.55)";
-  roundRect(ctx, M, M, SIZE - 2 * M, SIZE - 2 * M, 36);
-  ctx.stroke();
-
-  ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
 
-  // ---- Eyebrow ----
-  ctx.fillStyle = COLORS.gold;
-  ctx.font = `700 24px ${mono}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "8px";
-  ctx.fillText("WC26  FINAL  CALL", cx, 150);
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  // ---- Title on the green ----
+  ctx.font = `800 extra-condensed 76px ${print}`;
+  ctx.fillStyle = COLORS.marker;
+  ctx.fillText("WC26", M, 124);
+  const wordmarkW = ctx.measureText("WC26 ").width;
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillText("Final Call", M + wordmarkW, 124);
 
-  ctx.fillStyle = COLORS.sub;
-  ctx.font = `500 22px ${mono}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "6px";
-  ctx.fillText("MY  WORLD  CHAMPION", cx, 200);
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  // ---- Champion box ----
+  const boxTop = 168;
+  const boxH = 400;
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(M, boxTop, right - M, boxH);
 
-  // ---- Flag ----
-  ctx.font = `700 230px ${display}`;
-  ctx.fillText(champ.flag, cx, 470);
+  ctx.fillStyle = COLORS.ink;
+  ctx.font = `800 extra-condensed 68px ${print}`;
+  ctx.fillText("World champion", M + 40, boxTop + 88);
+  ctx.fillText("2026", M + 40, boxTop + 150);
 
-  // ---- Champion name ----
-  ctx.fillStyle = COLORS.gold;
-  const name = champ.name.toUpperCase();
-  const namePx = fitFont(ctx, name, display, "900", 132, SIZE - 2 * M - 60);
-  ctx.font = `900 ${namePx}px ${display}`;
-  ctx.fillText(name, cx, 620);
+  ctx.textAlign = "right";
+  ctx.font = `130px ${print}`;
+  ctx.fillText(champ.flag, right - 36, boxTop + 146);
+  ctx.textAlign = "left";
 
-  // ---- Subline ----
-  ctx.fillStyle = COLORS.sub;
-  ctx.font = `500 26px ${mono}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "4px";
-  ctx.fillText(
-    `${champ.shortName} · ${champ.confederation}`,
-    cx,
-    672,
-  );
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  const lineY = boxTop + boxH - 44;
+  ctx.fillStyle = COLORS.ink;
+  ctx.fillRect(M + 40, lineY, right - M - 80, 5);
+  ctx.fillStyle = COLORS.pen;
+  fitFont(ctx, champ.name, pen, "400", 200, right - M - 100);
+  ctx.fillText(champ.name, M + 48, lineY - 22);
 
-  // ---- Divider ----
-  ctx.strokeStyle = COLORS.border;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx - 220, 740);
-  ctx.lineTo(cx + 220, 740);
-  ctx.stroke();
-
-  // ---- Path to glory ----
-  ctx.fillStyle = COLORS.green;
-  ctx.font = `700 26px ${display}`;
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "6px";
-  ctx.fillText("PATH TO GLORY", cx, 800);
-  if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
-
-  ctx.fillStyle = COLORS.text;
-  const pathLine = beaten.length ? beaten.join("  ›  ") : "—";
-  const pathPx = fitFont(ctx, pathLine, mono, "700", 40, SIZE - 2 * M - 80);
-  ctx.font = `700 ${pathPx}px ${mono}`;
-  ctx.fillText(pathLine, cx, 862);
-
-  ctx.fillStyle = COLORS.sub;
-  ctx.font = `500 24px ${mono}`;
-  ctx.fillText(
-    `${beaten.length} KNOCKOUT WINS · 48-TEAM FIELD`,
-    cx,
-    908,
-  );
+  // ---- Who they beat ----
+  const listTop = boxTop + boxH + 24;
+  const rowH = 70;
+  ctx.fillStyle = COLORS.paper;
+  ctx.fillRect(M, listTop, right - M, rowH * beaten.length);
+  beaten.forEach((b, i) => {
+    const y = listTop + i * rowH;
+    if (i > 0) {
+      ctx.fillStyle = COLORS.rule;
+      ctx.fillRect(M, y, right - M, 2);
+    }
+    ctx.fillStyle = COLORS.soft;
+    ctx.font = `500 28px ${print}`;
+    ctx.fillText(b.round, M + 40, y + 45);
+    ctx.fillStyle = COLORS.ink;
+    ctx.font = `38px ${print}`;
+    ctx.fillText(b.flag, M + 290, y + 49);
+    ctx.fillStyle = COLORS.pen;
+    ctx.font = `400 48px ${pen}`;
+    ctx.fillText(b.name, M + 364, y + 50);
+  });
 
   // ---- Footer ----
   const now = new Date();
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = `500 22px ${mono}`;
-  ctx.fillText("48 TEAMS · ONE CHAMPION · YOUR CALL", cx, SIZE - 96);
-  ctx.fillText(now.toLocaleDateString(), cx, SIZE - 64);
+  ctx.fillStyle = COLORS.paper;
+  ctx.font = `500 26px ${print}`;
+  ctx.fillText("48 teams. One champion. My call.", M, SIZE - 58);
+  ctx.textAlign = "right";
+  ctx.fillText(now.toLocaleDateString(), right, SIZE - 58);
 
   // ---- Download ----
   const fileName = `wc26-champion-${now.getFullYear()}-${pad(
