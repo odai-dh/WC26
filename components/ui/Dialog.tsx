@@ -101,23 +101,24 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
             exit={{ opacity: 0 }}
           >
             <div
-              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
+              className="absolute inset-0 bg-pitch-deep/80"
               onClick={cancel}
             />
             <motion.div
               role="dialog"
               aria-modal="true"
-              initial={{ opacity: 0, scale: 0.94, y: 12 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
+              aria-labelledby="dialog-title"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-              className="relative w-full max-w-sm rounded-2xl border border-border bg-elevated p-6 shadow-2xl shadow-black/50"
+              className="sheet relative w-full max-w-sm p-6"
             >
-              <h2 className="font-display text-2xl font-black uppercase tracking-tight text-text-primary">
+              <h2 id="dialog-title" className="headline text-3xl">
                 {state.title}
               </h2>
               {state.message && (
-                <p className="mt-2 text-sm leading-relaxed text-text-secondary">
+                <p className="mt-2 text-[15px] text-ink-soft">
                   {state.message}
                 </p>
               )}
@@ -131,7 +132,8 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                     if (e.key === "Enter") accept();
                   }}
                   placeholder={state.placeholder}
-                  className="mt-4 w-full rounded-lg border border-border bg-surface px-3 py-2.5 font-display text-base font-bold uppercase tracking-wide text-text-primary outline-none transition focus:border-accent-gold/70"
+                  aria-labelledby="dialog-title"
+                  className="mt-4 w-full border-b-2 border-ink bg-transparent px-1 py-1 font-pen text-2xl text-pen placeholder:text-ink-soft"
                 />
               )}
 
@@ -139,7 +141,7 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={cancel}
-                  className="rounded-lg border border-border bg-surface px-4 py-2 font-display text-sm font-bold uppercase tracking-wide text-text-secondary transition hover:border-white/30 hover:text-text-primary"
+                  className="btn border border-ink hover:bg-paper-shade"
                 >
                   {(state.kind === "confirm" && state.cancelLabel) || "Cancel"}
                 </button>
@@ -148,8 +150,10 @@ export function DialogProvider({ children }: { children: React.ReactNode }) {
                   autoFocus={!isPrompt}
                   onClick={accept}
                   className={cn(
-                    "rounded-lg px-4 py-2 font-display text-sm font-bold uppercase tracking-wide transition hover:brightness-110",
-                    danger ? "bg-accent-red text-white" : "bg-accent-gold text-base",
+                    "btn",
+                    danger
+                      ? "bg-danger text-paper hover:bg-ink"
+                      : "bg-ink text-paper hover:bg-pitch",
                   )}
                 >
                   {state.confirmLabel || (danger ? "Confirm" : "OK")}

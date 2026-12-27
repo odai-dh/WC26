@@ -87,12 +87,3 @@ export function getTeam(id: string | null | undefined): Team | undefined {
   if (!id) return undefined;
   return TEAMS_BY_ID[id];
 }
-
-export const CONFEDERATION_COLORS: Record<Team["confederation"], string> = {
-  UEFA: "var(--accent-blue-bright)",
-  CONMEBOL: "var(--accent-green)",
-  CONCACAF: "var(--accent-red)",
-  CAF: "var(--accent-gold)",
-  AFC: "#9b5de5",
-  OFC: "#00bbf9",
-};

@@ -4,9 +4,10 @@
 
 ### 48 Teams. One Champion. Your Call.
 
-A bold, dark, fully client-side **FIFA World Cup 2026 bracket predictor**.
+A fully client-side **FIFA World Cup 2026 bracket predictor**.
 Pick every winner — from the group stage through the knockouts to the champion.
-No scores, no accounts, no backend. Just advancement calls, saved in your browser.
+It looks and works like a printed wall chart: the draw is in black type, and
+your picks are written in blue pen. No scores, no accounts, no backend. Just advancement calls, saved in your browser.
 
 [**Live demo →**](https://wc26-finalcall.netlify.app) &nbsp;·&nbsp; Built by [Odai Dahi](https://www.odaidh.dev/)
 
@@ -22,15 +23,14 @@ No scores, no accounts, no backend. Just advancement calls, saved in your browse
 - **Quick-start fills** — populate the *entire* bracket in one tap: **Auto-fill
   by seed** (pot favourites advance) or **Chaos mode** (a random but valid
   bracket), then tweak from there.
-- **The bracket** — the official FIFA 2026 knockout tree (matches 73–104). Click
-  a team to advance them and the loser greys out everywhere instantly. SVG
-  connectors draw and turn green as matches resolve.
-- **Live route highlight** — hover any team to glow their path to the final in
-  their confederation colour.
+- **The bracket** — the official FIFA 2026 knockout tree (matches 73–104), laid
+  out with both halves meeting at the final so it fits across a desktop screen. Click
+  a team to advance them; the loser is crossed out.
+- **Route highlight** — hover any team to see their path through the bracket.
 - **Confederation breakdown** — a live tally of how many UEFA / CONMEBOL / … teams
   reach your last 8 and last 4.
-- **Champion reveal** — confetti, a glowing champion card, and the full
-  "path to glory" (every team beaten).
+- **Champion page** — the winner's name written on the chart, next to every team
+  they beat.
 - **Share & export** — a **shareable link** (`?p=` encodes the whole bracket),
   a polished **social PNG card**, and a timestamped **PDF**.
 - **Multiple saved brackets** — keep, switch, rename, duplicate and delete as
@@ -38,16 +38,16 @@ No scores, no accounts, no backend. Just advancement calls, saved in your browse
 - **Installable PWA** — add to home screen and use it offline after the first
   visit.
 - **Responsive & mobile-first** — desktop shows the full tree; mobile is a
-  round-by-round stepper synced to the progress bar.
+  round-by-round view with tabs.
 
 ## 🧱 Stack
 
 - **Next.js 14** (App Router) + **TypeScript** (strict, no `any`)
-- **Tailwind CSS** with CSS-variable design tokens
-- **Framer Motion** — transitions, advancement flashes, bracket reveals
+- **Tailwind CSS** with the design tokens in `tailwind.config.ts`
+- **Framer Motion** — dialog transitions
 - **Lucide React** icons · **jsPDF** for PDF export · canvas for the PNG card
-- Fonts via `next/font`: **Anton** (hero wordmark), **Barlow Condensed**
-  (display), **DM Sans** (body), **JetBrains Mono** (labels/standings)
+- Fonts via `next/font`: **Archivo** (everything printed) and **Covered By Your
+  Grace** (everything you pick)
 
 ## 🚀 Run locally
 
@@ -110,10 +110,10 @@ app/
   champion/           reveal, path to glory, share/PNG/PDF export
   layout.tsx          fonts, metadata, PWA, dialog provider
   manifest.ts         PWA web manifest
-  globals.css         design tokens + effects
+  globals.css         base styles + shared classes
 components/
-  ui/                 TeamCard · MatchCard · GroupTable · BracketLine ·
-                      ProgressBar · ConfederationBreakdown · Dialog
+  ui/                 MatchCard · GroupTable · BracketLine ·
+                      ConfederationBreakdown · Dialog
   layout/             AppShell · StageHeader · BracketSwitcher
   PWARegister.tsx     service-worker registration
 data/
@@ -125,7 +125,7 @@ lib/
   share.ts            encode/decode prediction to a URL
   exportPrediction.ts PDF export   ·   exportImage.ts  social PNG card
   autoFill.ts         seeded + chaos bracket builders
-  motion.ts · cn.ts   animation variants · class merge
+  slotLabel.ts · cn.ts   printed slot names · class merge
 types/
   tournament.ts       shared types
 public/

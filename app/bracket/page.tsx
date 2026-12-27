@@ -2,304 +2,375 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, motion } from "framer-motion";
-import {
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
-  Crown,
-  RotateCcw,
-} from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { StageHeader } from "@/components/layout/StageHeader";
-import { MatchCard } from "@/components/ui/MatchCard";
+import {
+  COMPACT_LABEL_H,
+  COMPACT_ROW_H,
+  MatchCard,
+} from "@/components/ui/MatchCard";
 import { BracketLine, type Connector } from "@/components/ui/BracketLine";
 import { ConfederationBreakdown } from "@/components/ui/ConfederationBreakdown";
 import { useDialog } from "@/components/ui/Dialog";
 import { matchesForRound, ROUNDS } from "@/data/bracket";
-import { CONFEDERATION_COLORS, getTeam } from "@/data/teams";
-import type { KnockoutRound } from "@/types/tournament";
+import { getTeam } from "@/data/teams";
+import type { BracketMatch, KnockoutRound, Team } from "@/types/tournament";
 import { teamPathMatchIds } from "@/lib/bracketEngine";
+import { cn } from "@/lib/cn";
 import { useTournament } from "@/lib/useTournament";
 
-// ---- desktop canvas geometry ----
-const CARD_H = 132;
-const SLOT_H = 152;
-const COL_W = 248;
-const COL_GAP = 76;
-const TOTAL_H = 16 * SLOT_H;
+type Tournament = ReturnType<typeof useTournament>;
+
 const ROUND_KEYS: KnockoutRound[] = ["R32", "R16", "QF", "SF", "FINAL"];
-const colX = (r: number) => r * (COL_W + COL_GAP);
-const centerY = (n: number, idx: number) => ((idx + 0.5) * TOTAL_H) / n;
-const CANVAS_W = colX(ROUND_KEYS.length - 1) + COL_W;
+
+// ---- Desktop chart geometry ----
+// Both halves of the draw run inwards and meet at the final in the middle, so
+// the whole bracket fits on one screen.
+const SIDE_ROUNDS: KnockoutRound[] = ["R32", "R16", "QF", "SF"];
+const COL_W = 132;
+const COL_GAP = 14;
+const FINAL_W = 168;
+const SLOT_H = 92;
+const HEAD_H = 36;
+const CHART_W = 8 * (COL_W + COL_GAP) + FINAL_W;
+const BODY_H = 8 * SLOT_H;
+const CHART_H = HEAD_H + BODY_H;
+const CARD_H = COMPACT_LABEL_H + 2 * COMPACT_ROW_H + 1;
+
+type Placed = { match: BracketMatch; x: number; w: number; midY: number };
+
+/** Where every match sits. `midY` is the line between its two teams. */
+const PLACED: Placed[] = [
+  ...SIDE_ROUNDS.flatMap((round, col) => {
+    const matches = matchesForRound(round);
+    const perSide = matches.length / 2;
+    return matches.map((match, i) => {
+      const right = i >= perSide;
+      const row = right ? i - perSide : i;
+      const inset = col * (COL_W + COL_GAP);
+      return {
+        match,
+        x: right ? CHART_W - inset - COL_W : inset,
+        w: COL_W,
+        midY: HEAD_H + ((row + 0.5) * BODY_H) / perSide,
+      };
+    });
+  }),
+  {
+    match: matchesForRound("FINAL")[0],
+    x: (CHART_W - FINAL_W) / 2,
+    w: FINAL_W,
+    midY: HEAD_H + BODY_H / 2,
+  },
+];
+const PLACED_BY_ID = new Map(PLACED.map((p) => [p.match.id, p]));
+
+/** One line per feeder match, from its box to the box its winner moves into. */
+const LINES = PLACED.flatMap((to) =>
+  [to.match.home, to.match.away].flatMap((ref) => {
+    if (ref.kind !== "matchWinner") return [];
+    const from = PLACED_BY_ID.get(ref.matchId);
+    if (!from) return [];
+    const leftSide = from.x < to.x;
+    const x1 = leftSide ? from.x + from.w : from.x;
+    const x2 = leftSide ? to.x : to.x + to.w;
+    return [
+      {
+        from: from.match.id,
+        to: to.match.id,
+        d: `M ${x1} ${from.midY} H ${(x1 + x2) / 2} V ${to.midY} H ${x2}`,
+      },
+    ];
+  }),
+);
 
 export default function BracketPage() {
   const t = useTournament();
   const { confirm } = useDialog();
-  const [stepRound, setStepRound] = useState(0);
 
-  if (!t.hydrated) {
-    return (
-      <AppShell activeStage="R32">
-        <div className="h-[60vh] animate-pulse rounded-xl border border-border bg-surface/50" />
-      </AppShell>
-    );
-  }
+  const started = Object.keys(t.state.knockoutPicks).length > 0;
+  const champion = getTeam(t.state.champion);
 
-  const champion = t.state.champion ? getTeam(t.state.champion) : null;
+  const onReset = async () => {
+    const ok = await confirm({
+      title: "Clear the knockouts?",
+      message: "Your group stage picks are kept.",
+      confirmLabel: "Clear",
+      tone: "danger",
+    });
+    if (ok) t.resetKnockouts();
+  };
 
   return (
-    <AppShell activeStage={ROUND_KEYS[stepRound]}>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <StageHeader
-          eyebrow="Stage 2 — Knockouts"
-          title="The Bracket"
-          subtitle="Click a team to send them through. The loser is eliminated everywhere, instantly. Win six rounds to crown a champion."
-        />
-        <AnimatePresence>
-          {champion && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-            >
-              <Link
-                href="/champion"
-                onClick={() => t.setStage("complete")}
-                className="mb-2 inline-flex items-center gap-2 rounded-lg bg-accent-gold px-5 py-3 font-display text-lg font-bold uppercase tracking-wide text-base transition hover:brightness-110"
-              >
-                <Crown className="h-5 w-5" />
-                {champion.flag} {champion.name} — See the reveal
-                <ArrowRight className="h-5 w-5" />
-              </Link>
-            </motion.div>
+    <AppShell>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
+        <StageHeader title="The bracket">
+          {t.hydrated && !t.thirdsDone ? (
+            <>
+              Some places are still empty.{" "}
+              <Link href="/groups" className="underline underline-offset-4">
+                Finish the group stage
+              </Link>{" "}
+              to fill them.
+            </>
+          ) : (
+            "Pick the winner of each match and they move on to the next one."
           )}
-        </AnimatePresence>
-      </div>
-
-      {Object.keys(t.state.knockoutPicks).length > 0 && (
-        <div className="mb-5 flex items-center gap-3">
-          <button
-            type="button"
-            onClick={async () => {
-              const ok = await confirm({
-                title: "Reset knockouts?",
-                message: "Your group-stage standings are kept.",
-                confirmLabel: "Reset",
-                tone: "danger",
-              });
-              if (ok) t.resetKnockouts();
-            }}
-            className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-3.5 py-2 font-display text-sm font-bold uppercase tracking-wide text-text-secondary transition hover:border-accent-red/60 hover:text-text-primary"
-          >
-            <RotateCcw className="h-4 w-4" />
-            Reset knockouts
+        </StageHeader>
+        {started && (
+          <button type="button" onClick={onReset} className="btn-line">
+            Clear knockouts
           </button>
-          <span className="hidden font-mono text-[10px] uppercase tracking-widest text-text-muted sm:inline">
-            Group picks stay intact
-          </span>
-        </div>
+        )}
+      </div>
+
+      {t.hydrated && (
+        <>
+          <div className="-mx-4 hidden overflow-x-auto px-4 pb-4 md:-mx-8 md:px-8 lg:block">
+            <DesktopBracket t={t} champion={champion} />
+          </div>
+          <div className="lg:hidden">
+            <MobileBracket t={t} champion={champion} />
+          </div>
+        </>
       )}
-
-      <ConfederationBreakdown state={t.state} />
-
-      {/* Desktop / tablet full bracket */}
-      <div className="hidden overflow-x-auto pb-6 lg:block">
-        <DesktopBracket t={t} />
-      </div>
-
-      {/* Mobile round stepper */}
-      <div className="lg:hidden">
-        <MobileBracket
-          t={t}
-          stepRound={stepRound}
-          setStepRound={setStepRound}
-        />
-      </div>
     </AppShell>
   );
 }
 
-function DesktopBracket({ t }: { t: ReturnType<typeof useTournament> }) {
+function ChampionBox({
+  champion,
+  onOpen,
+}: {
+  champion: Team | undefined;
+  onOpen: () => void;
+}) {
+  return (
+    <div className="sheet px-5 pb-4 pt-3 text-center">
+      <p className="text-[13px] font-semibold">World champion</p>
+      <div className="mx-auto mt-1 flex h-16 items-end justify-center gap-3 border-b-2 border-ink pb-1">
+        {champion && (
+          <>
+            <span className="text-3xl leading-tight" aria-hidden>
+              {champion.flag}
+            </span>
+            <span
+              key={champion.id}
+              className="animate-write whitespace-nowrap font-pen text-[42px] leading-none text-pen"
+            >
+              {champion.name}
+            </span>
+          </>
+        )}
+      </div>
+      {champion ? (
+        <Link
+          href="/champion"
+          onClick={onOpen}
+          className="btn mt-4 w-full bg-ink text-paper hover:bg-pitch"
+        >
+          See their route and share it
+        </Link>
+      ) : (
+        <p className="mt-3 text-[13px] text-ink-soft">
+          The winner of match 104 goes here.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function SemiLabel() {
+  return (
+    <p
+      className="border-b-2 border-paper pb-1 text-sm font-semibold"
+      style={{ width: COL_W }}
+    >
+      Semi-final
+    </p>
+  );
+}
+
+function DesktopBracket({
+  t,
+  champion,
+}: {
+  t: Tournament;
+  champion: Team | undefined;
+}) {
   const [pathTeam, setPathTeam] = useState<string | null>(null);
 
-  const decided = (matchId: string) =>
-    Boolean(t.state.knockoutPicks[matchId]);
-
-  const pathSet = useMemo(
-    () =>
-      pathTeam ? teamPathMatchIds(t.state, pathTeam) : new Set<string>(),
-    [pathTeam, t.state],
-  );
-  const pathColor = pathTeam
-    ? CONFEDERATION_COLORS[getTeam(pathTeam)?.confederation ?? "UEFA"]
-    : undefined;
-
   const connectors = useMemo<Connector[]>(() => {
-    const out: Connector[] = [];
-    for (let r = 0; r < ROUND_KEYS.length - 1; r++) {
-      const childMatches = matchesForRound(ROUND_KEYS[r]);
-      const parentMatches = matchesForRound(ROUND_KEYS[r + 1]);
-      const nChild = childMatches.length;
-      const nParent = parentMatches.length;
-      const cRight = colX(r) + COL_W;
-      const pLeft = colX(r + 1);
-      const midX = (cRight + pLeft) / 2;
-      for (let j = 0; j < nParent; j++) {
-        const cy0 = centerY(nChild, 2 * j);
-        const cy1 = centerY(nChild, 2 * j + 1);
-        const pCY = centerY(nParent, j);
-        const d = `M ${cRight} ${cy0} H ${midX} M ${cRight} ${cy1} H ${midX} M ${midX} ${cy0} V ${cy1} M ${midX} ${pCY} H ${pLeft}`;
-        const child0 = childMatches[2 * j].id;
-        const child1 = childMatches[2 * j + 1].id;
-        const parentId = parentMatches[j].id;
-        const active = decided(child0) && decided(child1);
-        const onPath =
-          pathColor &&
-          pathSet.has(parentId) &&
-          (pathSet.has(child0) || pathSet.has(child1));
-        out.push({
-          id: `${ROUND_KEYS[r]}-${j}`,
-          d,
-          active,
-          highlightColor: onPath ? pathColor : undefined,
-        });
-      }
-    }
-    return out;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [t.state.knockoutPicks, pathSet, pathColor]);
+    const path = pathTeam
+      ? teamPathMatchIds(t.state, pathTeam)
+      : new Set<string>();
+    return LINES.map((l) => ({
+      id: l.from,
+      d: l.d,
+      onPath: path.has(l.from) && path.has(l.to),
+    }));
+  }, [t.state, pathTeam]);
+
+  const centreW = 2 * COL_W + 2 * COL_GAP + FINAL_W;
 
   return (
     <div
       className="relative mx-auto"
-      style={{ width: CANVAS_W, height: TOTAL_H }}
+      style={{ width: CHART_W, height: CHART_H }}
     >
-      <BracketLine width={CANVAS_W} height={TOTAL_H} connectors={connectors} />
+      <BracketLine width={CHART_W} height={CHART_H} connectors={connectors} />
 
-      {/* round labels */}
-      {ROUND_KEYS.map((rk, r) => {
-        const meta = ROUNDS.find((x) => x.round === rk)!;
-        return (
-          <div
-            key={rk}
-            className="absolute -top-1 flex justify-center"
-            style={{ left: colX(r), width: COL_W }}
+      {SIDE_ROUNDS.slice(0, 3).flatMap((round, col) => {
+        const label = ROUNDS.find((r) => r.round === round)?.label;
+        const inset = col * (COL_W + COL_GAP);
+        return [inset, CHART_W - inset - COL_W].map((left) => (
+          <p
+            key={`${round}-${left}`}
+            className="absolute top-0 border-b-2 border-paper pb-1 text-sm font-semibold"
+            style={{ left, width: COL_W }}
           >
-            <span className="rounded-md bg-elevated px-3 py-1 font-display text-sm font-bold uppercase tracking-[0.18em] text-text-secondary">
-              {meta.short}
-            </span>
-          </div>
-        );
+            {label}
+          </p>
+        ));
       })}
 
-      {ROUND_KEYS.map((rk, r) => {
-        const matches = matchesForRound(rk);
-        const n = matches.length;
-        return matches.map((m, idx) => {
-          const resolved = t.resolver.resolveMatch(m.id);
-          return (
-            <div
-              key={m.id}
-              className="absolute"
-              style={{
-                left: colX(r),
-                top: centerY(n, idx) - CARD_H / 2 + 34,
-                width: COL_W,
-                height: CARD_H,
-              }}
-            >
-              <MatchCard
-                matchLabel={m.id.replace("M", "Match ")}
-                home={getTeam(resolved.homeTeamId)}
-                away={getTeam(resolved.awayTeamId)}
-                winnerId={resolved.winnerId}
-                onPick={(teamId) => t.advanceTeam(m.id, teamId)}
-                highlightTeamId={pathTeam}
-                highlightColor={pathColor}
-                onHoverTeam={setPathTeam}
-                compact
-              />
-            </div>
-          );
-        });
-      })}
+      {PLACED.map(({ match, x, w, midY }) => (
+        <div
+          key={match.id}
+          className="absolute"
+          style={{
+            left: x,
+            top: midY - COMPACT_LABEL_H - COMPACT_ROW_H,
+            width: w,
+            height: CARD_H,
+          }}
+        >
+          <MatchCard
+            match={match}
+            resolved={t.resolver.resolveMatch(match.id)}
+            onPick={(teamId) => t.advanceTeam(match.id, teamId)}
+            highlightTeamId={pathTeam}
+            onHoverTeam={setPathTeam}
+            compact
+          />
+        </div>
+      ))}
+
+      {/* The middle of the chart: champion above the final, tally below. */}
+      <div
+        className="absolute"
+        style={{ left: (CHART_W - centreW) / 2, width: centreW, top: 0 }}
+      >
+        <ChampionBox champion={champion} onOpen={() => t.setStage("complete")} />
+      </div>
+      <div
+        className="absolute flex items-end justify-between"
+        style={{
+          left: (CHART_W - centreW) / 2,
+          width: centreW,
+          bottom: BODY_H / 2 + COMPACT_LABEL_H + COMPACT_ROW_H + 8,
+        }}
+      >
+        <SemiLabel />
+        <p
+          className="headline text-center text-[27px]"
+          style={{ width: FINAL_W }}
+        >
+          Final, 19 July
+        </p>
+        <SemiLabel />
+      </div>
+      <div
+        className="absolute bottom-0"
+        style={{ left: (CHART_W - 340) / 2, width: 340 }}
+      >
+        <ConfederationBreakdown state={t.state} />
+      </div>
     </div>
   );
 }
 
 function MobileBracket({
   t,
-  stepRound,
-  setStepRound,
+  champion,
 }: {
-  t: ReturnType<typeof useTournament>;
-  stepRound: number;
-  setStepRound: (n: number) => void;
+  t: Tournament;
+  champion: Team | undefined;
 }) {
-  const rk = ROUND_KEYS[stepRound];
-  const meta = ROUNDS.find((x) => x.round === rk)!;
-  const matches = matchesForRound(rk);
+  const [step, setStep] = useState(0);
+  const round = ROUND_KEYS[step];
+  const meta = ROUNDS.find((r) => r.round === round)!;
+  const matches = matchesForRound(round);
+  const next = ROUNDS.find((r) => r.round === ROUND_KEYS[step + 1]);
+  const roundDone = matches.every((m) => t.state.knockoutPicks[m.id]);
+
+  const goTo = (i: number) => {
+    setStep(i);
+    window.scrollTo({ top: 0 });
+  };
 
   return (
     <div>
       <div
-        className="sticky z-20 mb-4 flex items-center justify-between gap-3 rounded-xl border border-border bg-base/90 p-2 backdrop-blur"
-        style={{ top: "calc(var(--app-header-h, 104px) + 8px)" }}
+        className="sheet sticky z-20 mb-5 grid grid-cols-5 divide-x divide-rule"
+        style={{ top: "var(--app-header-h, 96px)" }}
+        role="group"
+        aria-label="Round"
       >
-        <button
-          type="button"
-          onClick={() => setStepRound(Math.max(0, stepRound - 1))}
-          disabled={stepRound === 0}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-text-secondary disabled:opacity-30"
-          aria-label="Previous round"
-        >
-          <ChevronLeft className="h-5 w-5" />
-        </button>
-        <div className="text-center">
-          <p className="font-display text-xl font-black uppercase tracking-tight">
-            {meta.label}
-          </p>
-          <p className="font-mono text-[10px] uppercase tracking-widest text-text-muted">
-            Round {stepRound + 1} of {ROUND_KEYS.length}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() =>
-            setStepRound(Math.min(ROUND_KEYS.length - 1, stepRound + 1))
-          }
-          disabled={stepRound === ROUND_KEYS.length - 1}
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-text-secondary disabled:opacity-30"
-          aria-label="Next round"
-        >
-          <ChevronRight className="h-5 w-5" />
-        </button>
+        {ROUND_KEYS.map((key, i) => {
+          const r = ROUNDS.find((x) => x.round === key)!;
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => goTo(i)}
+              aria-pressed={i === step}
+              aria-label={r.label}
+              className={cn(
+                "h-11 text-[15px] font-semibold",
+                i === step && "bg-ink text-paper",
+              )}
+            >
+              {key === "FINAL" ? "Final" : r.short}
+            </button>
+          );
+        })}
       </div>
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={rk}
-          initial={{ opacity: 0, x: 16 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: -16 }}
-          transition={{ duration: 0.25 }}
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2"
+      <h2 className="headline mb-4 text-3xl">
+        {round === "FINAL" ? "Final, 19 July" : meta.label}
+      </h2>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {matches.map((m) => (
+          <MatchCard
+            key={m.id}
+            match={m}
+            resolved={t.resolver.resolveMatch(m.id)}
+            onPick={(teamId) => t.advanceTeam(m.id, teamId)}
+          />
+        ))}
+      </div>
+
+      {next && (
+        <button
+          type="button"
+          onClick={() => goTo(step + 1)}
+          className={cn("mt-6 w-full", roundDone ? "btn-main" : "btn-line")}
         >
-          {matches.map((m) => {
-            const resolved = t.resolver.resolveMatch(m.id);
-            return (
-              <MatchCard
-                key={m.id}
-                matchLabel={m.id.replace("M", "Match ")}
-                home={getTeam(resolved.homeTeamId)}
-                away={getTeam(resolved.awayTeamId)}
-                winnerId={resolved.winnerId}
-                onPick={(teamId) => t.advanceTeam(m.id, teamId)}
-              />
-            );
-          })}
-        </motion.div>
-      </AnimatePresence>
+          Next: {next.label}
+        </button>
+      )}
+
+      <div className="mt-8 grid gap-4 sm:grid-cols-2">
+        {(champion || round === "FINAL") && (
+          <ChampionBox
+            champion={champion}
+            onOpen={() => t.setStage("complete")}
+          />
+        )}
+        <ConfederationBreakdown state={t.state} />
+      </div>
     </div>
   );
 }

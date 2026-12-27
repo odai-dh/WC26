@@ -1,34 +1,20 @@
 import type { Metadata, Viewport } from "next";
-import { Anton, Barlow_Condensed, DM_Sans, JetBrains_Mono } from "next/font/google";
+import { Archivo, Covered_By_Your_Grace } from "next/font/google";
 import { PWARegister } from "@/components/PWARegister";
 import { DialogProvider } from "@/components/ui/Dialog";
 import "./globals.css";
 
-const display = Barlow_Condensed({
+const print = Archivo({
   subsets: ["latin"],
-  weight: ["600", "700", "900"],
-  variable: "--font-display",
+  axes: ["wdth"],
+  variable: "--font-print",
   display: "swap",
 });
 
-const body = DM_Sans({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-body",
-  display: "swap",
-});
-
-const mono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "700"],
-  variable: "--font-mono",
-  display: "swap",
-});
-
-const wordmark = Anton({
+const pen = Covered_By_Your_Grace({
   subsets: ["latin"],
   weight: "400",
-  variable: "--font-wordmark",
+  variable: "--font-pen",
   display: "swap",
 });
 
@@ -50,7 +36,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0f",
+  themeColor: "#0b6844",
 };
 
 export default function RootLayout({
@@ -61,9 +47,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${display.variable} ${body.variable} ${mono.variable} ${wordmark.variable}`}
+      className={`${print.variable} ${pen.variable}`}
     >
-      <body className="scanlines min-h-screen bg-base text-text-primary antialiased">
+      <body className="min-h-screen font-sans antialiased">
         <DialogProvider>{children}</DialogProvider>
         <PWARegister />
       </body>
